@@ -4,16 +4,24 @@
 # Project: Chmury myśli / Clouds of Thought
 #
 # Na podstawie przykładu „Liście na strumieniu – alfa 0.1”
-# (examples/leaves_on_stream/liscie_na_strumieniu_alpha_01.py,
-# XR Living Lab IP PAN, GPL-3.0). Funkcje start_display() i ControllerButtons
-# przejęto bez zmian. Zmodyfikowano 2026-12-13 (lenar13): strumień i liście
-# zastąpiono malowanym niebem, wyspą unoszącą się w chmurach i chmurami myśli,
-# dodano słońce, odległe wyspy, własny pejzaż dźwiękowy i nowe komunikaty.
-"""Chmury myśli — wersja 0.2 / WorldViz Vizard 8.3.1 / Windows.
+# (examples/leaves_on_stream/liscie_na_strumieniu_alpha_01.py) i szablonu
+# template/main.py (XR Living Lab IP PAN, GPL-3.0). Funkcje start_display()
+# i ControllerButtons przejęto bez zmian z szablonu; stopkę markerów BIOPAC
+# (marker, ttl_tick, marker_error, marker_shutdown) przejęto z szablonu
+# z niewielkimi zmianami. Zmiany lenar13:
+#   2026-12-13 – malowane niebo, wyspa w chmurach, chmury myśli, słońce,
+#                odległe wyspy, własny pejzaż dźwiękowy, nowe komunikaty;
+#   2026-12-14 – trzy etapy sesji (wprowadzenie, ćwiczenie, zakończenie),
+#                pokazowa chmura, pasek postępu, zmiany otoczenia w zakończeniu,
+#                markery START/END/ABORT/RESET/TEST i zdarzeń hipotezy,
+#                bezpieczne wyjście ESC z markerem ABORT.
+"""Chmury myśli — wersja 0.3 beta / WorldViz Vizard 8.3.1 / Windows.
 
 Uruchom F5 w Vizardzie i wybierz Desktop lub VR (OpenXR).
-ENTER: start sesji; SPACJA: chmura; P: pauza; R: nowa sesja;
-H: napisy; M: dźwięk; strzałki: rozglądanie; HOME: przywróć widok; ESC: wyjście.
+Sesja ok. 5 min: wprowadzenie (45 s), ćwiczenie (195 s), zakończenie (60 s).
+ENTER: start; SPACJA: chmura; P: pauza; R: przerwij i reset; T: marker testowy;
+H: napisy; M: dźwięk; strzałki: rozglądanie; HOME: przywróć widok;
+ESC: przerwij (marker ABORT) i wyjdź. Markery: MARKER_MODE = 'OFF' / 'TTL' / 'NDT'.
 Quest 3 (Link/Air Link): A start, spust wypuszcza chmurę, B pauza.
 
 Scena jest proceduralna (bez modeli i tekstur). Dźwięki w assets/ są
@@ -31,10 +39,11 @@ https://docs.worldviz.com/vizard/latest/commands/viz/addAudio.htm
 import math
 import os
 import random
+import time
 import viz
 import vizact
 
-# --- Przejęte bez zmian z przykładu Liście na strumieniu (XR Living Lab IP PAN) ---
+# --- Przejęte bez zmian z template/main.py (XR Living Lab IP PAN, GPL-3.0) ---
 # Shared startup pattern / Wspolny schemat uruchomienia (WorldViz Vizard 8.3.1).
 import viz
 import vizact
@@ -44,6 +53,7 @@ def start_display():
     choice = vizinput.choose('Display mode / Tryb wyswietlania',
                              ['Desktop / Monitor', 'VR / Gogle (OpenXR)'])
     viz.setMultiSample(4)
+    viz.setOption('viz.default_key.quit', 0)
     viz.go()
     hmd = None
     if choice == 1:
@@ -467,6 +477,14 @@ class SkyScene(object):
             c['active'] = False
             c['node'].visible(False)
 
+    def set_ambient_alpha(self, a):
+        # Zmiana otoczenia w zakończeniu: chmury tła stopniowo rzedną.
+        if abs(a - getattr(self, '_ambient_alpha', -1)) < .005:
+            return
+        self._ambient_alpha = a
+        for c in self.ambient:
+            c['node'].alpha(a)
+
     def update(self, dt):
         self.time += dt
         t = self.time
@@ -535,113 +553,365 @@ class Soundscape(object):
             self._safe(self.chime.stop)
             self._safe(self.chime.play)
 
+    def set_wind_level(self, level):
+        if self.wind is not None and abs(level - getattr(self, '_level', -1)) > .01:
+            self._level = level
+            self._safe(self.wind.volume, AMBIENT_VOLUME*level)
+
     def toggle(self):
         self.enabled = not self.enabled
         if self.wind is not None:
             self._safe(self.wind.play if self.enabled else self.wind.pause)
 
 
+# ---------------------------------------------------------------------------
+# Przebieg sesji: WPROWADZENIE -> ĆWICZENIE -> ZAKOŃCZENIE (ok. 5 minut)
+# ---------------------------------------------------------------------------
+# QUICK_TEST = True skraca całą sesję proporcjonalnie do 2 minut – tylko do
+# testów (np. w licencji Vizard Free, która kończy program po 5 minutach).
+# Przed oddaniem i w badaniu musi być False (pełne 300 s).
+QUICK_TEST = False
+TIME_SCALE = 0.4 if QUICK_TEST else 1.0
+SESSION_LEN = SESSION_SECONDS * TIME_SCALE
+INTRO_END = 45.0 * TIME_SCALE         # koniec wprowadzenia, początek ćwiczenia
+CLOSING_START = 240.0 * TIME_SCALE    # początek zakończenia
+DEMO_CLOUD_AT = 28.0 * TIME_SCALE     # pokazowa chmura we wprowadzeniu
+assert 0 < DEMO_CLOUD_AT < INTRO_END < CLOSING_START < SESSION_LEN
+
+# (czas od startu w sekundach, tekst na tablicy)
+SCRIPT = [
+    (0.0,   'Witaj. Spędzisz tu około pięciu minut.\nSiedzisz na wyspie wysoko w chmurach.\nNiczego nie musisz osiągać.'),
+    (12.0,  'Zauważ kolory nieba i kształty chmur.\nPoczuj, na czym siedzisz.\nOddychaj tak, jak jest Ci wygodnie.'),
+    (24.0,  'W tym ćwiczeniu zamienisz myśli w chmury.\nGdy zauważysz myśl, naciśnij SPACJĘ lub spust.\nPopatrz – tak powstaje i odpływa chmura.'),
+    (36.0,  'Nie wpisujesz treści myśli i nic nie jest zapisywane.\nW każdej chwili: P – pauza, R – reset, ESC – wyjście.\nZaczynamy.'),
+    (45.0,  'Pozwól myślom przychodzić.\nGdy jakąś zauważysz, zamień ją w chmurę.\nNie musisz jej oceniać.'),
+    (75.0,  'Chmura płynie we własnym tempie.\nNie przyspieszasz jej i nie zatrzymujesz.\nPo prostu patrzysz.'),
+    (110.0, 'Jeśli myśl wraca, to w porządku.\nMożesz zauważyć ją jeszcze raz\ni znów pozwolić jej odpłynąć.'),
+    (145.0, 'Jesteś jak niebo, a myśli jak chmury.\nPojawiają się i przemijają.\nNiebo pozostaje.'),
+    (180.0, 'Kiedy wciągnie Cię jakaś historia,\nłagodnie wróć do widoku nieba.\nTo też jest część ćwiczenia.'),
+    (210.0, 'Możesz wypuścić kolejną chmurę albo tylko patrzeć.\nNie ma właściwej liczby chmur.\nSpokój nie jest warunkiem ukończenia.'),
+    (240.0, 'Powoli kończymy.\nPozwól ostatnim chmurom odpłynąć.\nZauważ, że niebo wciąż tu jest.'),
+    (260.0, 'Co zauważasz teraz w swoich myślach?\nNie musisz odpowiadać.\nWystarczy zauważyć.'),
+    (280.0, 'Za chwilę wrócisz do pokoju.\nPoczuj stopy i to, na czym siedzisz.\nZauważ dźwięki wokół siebie.'),
+]
+FEEDBACK = [
+    'Ta myśl stała się chmurą.\nPopatrz, jak powoli odpływa.\nNie musisz sprawdzać, czy zniknęła.',
+    'Chmura odpływa sama.\nNic nie musisz z nią robić.\nWróć do patrzenia na niebo.',
+    'Zauważona myśl – i już płynie.\nNiebo zostaje takie samo.\nMożesz dalej obserwować.',
+]
+MSG_WELCOME = 'Chmury myśli\nUsiądź wygodnie. Sesja trwa około 5 minut.\nNaciśnij ENTER lub A, aby zacząć.'
+MSG_PAUSE = 'Pauza\nMożesz przerwać w dowolnym momencie.\nP lub B – wróć.   R – reset.   ESC – wyjście.'
+MSG_END = 'Dziękuję za udział.\nMożesz zdjąć gogle lub wyjść klawiszem ESC.\nR – nowa sesja.'
+MSG_EXIT = 'Kończenie programu…'
+
+# ---------------------------------------------------------------------------
+# Markery (stopka BIOPAC na podstawie template/main.py, XR Living Lab IP PAN)
+# OFF: tylko konsola, bez sprzętu. TTL: port LPT (vizparallel). NDT: AcqKnowledge.
+# ---------------------------------------------------------------------------
+MARKER_MODE = 'OFF'     # 'OFF', 'TTL', 'NDT'
+TTL_PORT = None         # Sprawdzony adres LPT / Verified LPT I/O address
+TTL_PULSE_SECONDS = 0.2
+TTL_GAP_SECONDS = 0.05
+
+# Kody wspólne z protokołu (1–5) i własne zdarzenia hipotezy (10–23).
+M_START, M_END, M_TEST, M_ABORT, M_RESET = 1, 2, 3, 4, 5
+M_EXERCISE, M_CLOSING = 10, 11
+M_CLOUD, M_DEMO_CLOUD, M_PAUSE, M_RESUME = 20, 21, 22, 23
+
+from collections import deque
+
+server = None
+ttl = None
+marker_failed = False
+ttl_queue = deque()
+ttl_state = 'IDLE'
+ttl_deadline = 0.0
+
+
+def marker_error(exc):
+    global marker_failed, ttl_state
+    marker_failed = True
+    ttl_queue.clear()
+    ttl_state = 'IDLE'
+    print('MARKER ERROR / BLAD MARKERA:', MARKER_MODE, exc)
+    if ttl is not None:
+        try:
+            ttl.write(0, TTL_PORT)
+        except Exception as reset_error:
+            print('TTL ZERO FAILED / BLAD ZEROWANIA:', reset_error)
+
+
+if MARKER_MODE not in ('OFF', 'TTL', 'NDT'):
+    raise ValueError('MARKER_MODE must be OFF, TTL or NDT')
+
+try:
+    if MARKER_MODE == 'NDT':
+        import biopacndt
+        server = biopacndt.AcqNdtQuickConnect()
+        if server is None:
+            raise RuntimeError('No AcqKnowledge server / Brak serwera')
+    elif MARKER_MODE == 'TTL':
+        if type(TTL_PORT) is not int or TTL_PORT <= 0:
+            raise ValueError('Set verified TTL_PORT / Ustaw sprawdzony TTL_PORT')
+        if TTL_PULSE_SECONDS <= 0 or TTL_GAP_SECONDS <= 0:
+            raise ValueError('TTL times must be positive / Czasy TTL musza byc dodatnie')
+        import vizparallel
+        ttl = vizparallel
+        ttl.write(0, TTL_PORT)
+    print('MARKER MODE / TRYB:', MARKER_MODE, '(verify recording / sprawdz zapis)')
+except Exception as exc:
+    marker_error(exc)
+
+
+def ttl_tick():
+    # Kolejkuj impulsy i rozdzielaj je stanem zerowym.
+    global ttl_state, ttl_deadline
+    if MARKER_MODE != 'TTL' or marker_failed:
+        return
+    now = time.monotonic()
+    try:
+        if ttl_state == 'HIGH' and now >= ttl_deadline:
+            ttl.write(0, TTL_PORT)
+            ttl_state = 'GAP'
+            ttl_deadline = time.monotonic() + TTL_GAP_SECONDS
+        elif ttl_state == 'GAP' and now >= ttl_deadline:
+            ttl_state = 'IDLE'
+        if ttl_state == 'IDLE' and ttl_queue:
+            code, name = ttl_queue.popleft()
+            ttl.write(code, TTL_PORT)
+            sent = time.monotonic()
+            ttl_state = 'HIGH'
+            ttl_deadline = sent + TTL_PULSE_SECONDS
+            print('TTL WRITE / ZAPIS', sent, code, name)
+    except Exception as exc:
+        marker_error(exc)
+
+
+def marker(code, name):
+    if type(code) is not int or not 1 <= code <= 255:
+        raise ValueError('Marker code must be 1..255 / Kod musi byc 1..255')
+    print('MARKER REQUEST / ZADANIE', round(time.monotonic(), 3), MARKER_MODE, code, name)
+    if MARKER_MODE == 'OFF':
+        return
+    if marker_failed:
+        print('NOT SENT / NIE WYSLANO:', code, name)
+        return
+    if MARKER_MODE == 'NDT':
+        try:
+            server.insertGlobalEvent('stimulus', str(code), name)
+        except Exception as exc:
+            marker_error(exc)
+    else:
+        ttl_queue.append((code, name))
+        if ttl_state == 'IDLE':
+            ttl_tick()
+        else:
+            print('TTL QUEUED / W KOLEJCE:', code, name)
+
+
+def marker_shutdown():
+    if MARKER_MODE == 'TTL' and ttl is not None:
+        if ttl_state == 'HIGH' or ttl_queue:
+            print('TTL interrupted / Przerwany impuls lub kolejka:', len(ttl_queue))
+        ttl_queue.clear()
+        try:
+            ttl.write(0, TTL_PORT)
+        except Exception as exc:
+            marker_error(exc)
+
+
 class Experience(object):
-    def __init__(self, scene, sound):
-        self.scene, self.sound = scene, sound
-        self.running, self.paused = False, False
-        self.elapsed, self.last_release = 0.0, -100.0
-        self.feedback_until = -1.0
+    """Stany: READY -> INTRO -> EXERCISE -> CLOSING -> DONE; pauza w dowolnym etapie."""
+
+    def __init__(self, scene, sound, rig):
+        self.scene, self.sound, self.rig = scene, sound, rig
         self.show_text = True
+        self.closing_program = False
         # Tablica jak płótno w ramie: stała w świecie, wspólna dla desktopu i VR.
         self.board = box([0,1.72,4.15],[3.45,.92,.045],(.17,.23,.36))
-        self.frame = [box([0,2.20,4.17],[3.55,.05,.05],(.80,.66,.42)),
-                      box([0,1.24,4.17],[3.55,.05,.05],(.80,.66,.42)),
-                      box([-1.75,1.72,4.17],[.05,1.0,.05],(.80,.66,.42)),
-                      box([1.75,1.72,4.17],[.05,1.0,.05],(.80,.66,.42))]
+        gold = (.80,.66,.42)
+        self.frame = [box([0,2.20,4.17],[3.55,.05,.05],gold),
+                      box([0,1.24,4.17],[3.55,.05,.05],gold),
+                      box([-1.75,1.72,4.17],[.05,1.0,.05],gold),
+                      box([1.75,1.72,4.17],[.05,1.0,.05],gold)]
+        # Pasek postępu sesji pod tablicą (cienka złota linia).
+        self.progress = box([0,1.27,4.12],[3.3,.022,.01],(.98,.86,.58))
         self.text = viz.addText3D('')
         self.text.alignment(viz.ALIGN_CENTER_CENTER)
         self.text.setPosition([0,1.80,4.10])
-        self.text.setScale([.087,.087,.087])
+        self.text.setScale([.083,.083,.083])
         self.text.color(.97,.94,.86)
         self.text.disable(viz.LIGHTING)
-        self.hint = viz.addText3D('ENTER/A: start   SPACE/trigger: cloud / chmura\n'
-                                  'P/B: pause / pauza   R: reset   M: sound / dzwiek   ESC: exit')
+        self.hint = viz.addText3D('')
         self.hint.alignment(viz.ALIGN_CENTER_CENTER)
         self.hint.setPosition([0,1.40,4.10])
         self.hint.setScale([.045,.045,.045])
         self.hint.color(.82,.84,.92)
         self.hint.disable(viz.LIGHTING)
+        self.reset_state()
+
+    # ----- stan -----
+    def reset_state(self):
+        self.state = 'READY'
+        self.paused = False
+        self.elapsed = 0.0
+        self.last_release = -100.0
+        self.feedback_until = -1.0
+        self.feedback_index = 0
+        self.demo_done = False
+        self.clouds_released = 0
         self.last_message = None
+        self.last_hint = None
+        self.scene.reset_thoughts()
+        self.scene.set_ambient_alpha(1.0)
+        self.sound.set_wind_level(1.0)
+        self.rig.home()
         self.refresh()
 
-    def start(self):
-        if not self.running:
-            self.running, self.paused = True, False
-            self.elapsed, self.last_release = 0.0, -100.0
-            self.scene.reset_thoughts()
-            self.refresh()
+    @property
+    def active(self):
+        return self.state in ('INTRO', 'EXERCISE', 'CLOSING')
 
-    def reset(self):
-        self.running, self.paused = False, False
-        self.elapsed = 0.0
-        self.feedback_until = -1.0
-        self.scene.reset_thoughts()
+    # ----- akcje -----
+    def start(self):
+        if self.closing_program or self.state != 'READY':
+            return
+        self.state = 'INTRO'
+        marker(M_START, 'START')
         self.refresh()
 
     def release_cloud(self):
-        if not self.running or self.paused or self.elapsed >= SESSION_SECONDS:
+        if self.closing_program or self.paused or self.state != 'EXERCISE':
             return
-        if self.elapsed-self.last_release < RELEASE_COOLDOWN:
+        if self.elapsed - self.last_release < RELEASE_COOLDOWN:
             return
         if self.scene.release():
             self.last_release = self.elapsed
-            self.feedback_until = self.elapsed+3
+            self.feedback_until = self.elapsed + 3.5
+            self.feedback_index = self.clouds_released % len(FEEDBACK)
+            self.clouds_released += 1
             self.sound.chime_once()
+            marker(M_CLOUD, 'CLOUD_RELEASE')
 
     def pause(self):
-        if self.running and self.elapsed < SESSION_SECONDS:
-            self.paused = not self.paused
-            self.refresh()
+        if self.closing_program or not self.active:
+            return
+        self.paused = not self.paused
+        marker(M_PAUSE if self.paused else M_RESUME,
+               'PAUSE' if self.paused else 'RESUME')
+        self.refresh()
+
+    def abort(self):
+        if self.active:
+            marker(M_ABORT, 'ABORT')
+            self.state = 'READY'
+
+    def reset(self):
+        if self.closing_program:
+            return
+        self.abort()
+        marker(M_RESET, 'RESET')
+        self.reset_state()
+
+    def test_marker(self):
+        if not self.closing_program:
+            marker(M_TEST, 'TEST')
+
+    def request_exit(self):
+        if self.closing_program:
+            return
+        self.abort()
+        self.closing_program = True
+        self.text.message(MSG_EXIT)
+        # update() opróżnia kolejkę TTL i dopiero wtedy wywołuje viz.quit().
 
     def toggle_text(self):
         self.show_text = not self.show_text
-        for node in [self.board, self.text, self.hint] + self.frame:
+        for node in [self.board, self.text, self.hint, self.progress] + self.frame:
             node.visible(self.show_text)
 
+    # ----- przebieg -----
+    def _advance(self, real_dt):
+        before = self.elapsed
+        self.elapsed = min(SESSION_LEN, self.elapsed + real_dt)
+        if self.state == 'INTRO' and not self.demo_done and self.elapsed >= DEMO_CLOUD_AT:
+            self.demo_done = True
+            if self.scene.release():
+                self.sound.chime_once()
+                marker(M_DEMO_CLOUD, 'DEMO_CLOUD')
+        if self.state == 'INTRO' and self.elapsed >= INTRO_END:
+            self.state = 'EXERCISE'
+            marker(M_EXERCISE, 'EXERCISE_START')
+        if self.state == 'EXERCISE' and self.elapsed >= CLOSING_START:
+            self.state = 'CLOSING'
+            marker(M_CLOSING, 'CLOSING_START')
+        if self.state == 'CLOSING':
+            k = (self.elapsed - CLOSING_START) / (SESSION_LEN - CLOSING_START)
+            self.scene.set_ambient_alpha(1.0 - .6*min(1.0, k*1.2))     # chmury tła rzedną
+            self.sound.set_wind_level(1.0 - .6*max(0.0, (k - .7) / .3))  # wiatr cichnie
+            if self.elapsed >= SESSION_LEN:
+                self.state = 'DONE'
+                marker(M_END, 'END')
+                print('Sesja zakończona; wypuszczone chmury:', self.clouds_released)
+                self.sound.chime_once()
+        return before != self.elapsed
+
+    def _script_message(self):
+        message = SCRIPT[0][1]
+        for t, text in SCRIPT:
+            if self.elapsed >= t*TIME_SCALE:
+                message = text
+        return message
+
     def refresh(self):
-        f = self.elapsed / max(1,SESSION_SECONDS)
-        if not self.running:
-            message = 'Chmury myśli\nUsiądź wygodnie i popatrz w niebo.\nNaciśnij ENTER lub A, gdy chcesz zacząć.'
+        if self.closing_program:
+            return
+        if self.state == 'READY':
+            message = MSG_WELCOME
+            hint = 'ENTER/A: start   P/B: pauza   R: reset   M: dźwięk   H: napisy   ESC: wyjście'
+        elif self.state == 'DONE':
+            message = MSG_END
+            hint = 'R: nowa sesja   ESC: wyjście'
         elif self.paused:
-            message = 'Pauza\nMożesz przerwać w dowolnym momencie.\nP lub B — wróć do ćwiczenia.'
-        elif f >= 1:
-            message = 'Na dziś wystarczy.\nZauważ, na czym siedzisz, i dźwięki wokół.\nNiebo jest tu zawsze, chmury się zmieniają.'
-        elif self.elapsed < self.feedback_until:
-            message = 'Ta myśl stała się chmurą.\nPopatrz, jak powoli odpływa.\nNie musisz sprawdzać, czy zniknęła.'
-        elif f < .10:
-            message = 'Zauważ kolory nieba i kształty chmur.\nOddychaj tak, jak jest Ci wygodnie.\nNie musisz niczego zmieniać.'
-        elif f < .24:
-            message = 'Gdy zauważysz myśl, wyobraź ją sobie jako chmurę.\nSPACJA lub spust wypuszcza ją na niebo.\nNie wpisuj myśli — wystarczy ją zauważyć.'
-        elif f < .46:
-            message = 'Chmura płynie we własnym tempie.\nJeśli myśl wraca, to w porządku.\nMożesz zauważyć ją jeszcze raz.'
-        elif f < .72:
-            message = 'Jesteś jak niebo, a myśli jak chmury.\nPojawiają się i przemijają.\nNiebo pozostaje.'
-        elif f < .92:
-            message = 'Możesz wypuścić kolejną chmurę albo tylko patrzeć.\nNie ma właściwej liczby chmur.\nSpokój nie jest warunkiem ukończenia.'
+            message = MSG_PAUSE
+            hint = 'Etap: ' + {'INTRO': 'wprowadzenie', 'EXERCISE': 'ćwiczenie',
+                               'CLOSING': 'zakończenie'}[self.state]
         else:
-            message = 'Za chwilę zakończymy.\nZauważ też dźwięki w swoim pokoju.\nMożesz wracać do patrzenia na myśli jak na chmury.'
+            if self.state == 'EXERCISE' and self.elapsed < self.feedback_until:
+                message = FEEDBACK[self.feedback_index]
+            else:
+                message = self._script_message()
+            stage = {'INTRO': 'Wprowadzenie', 'EXERCISE': 'Ćwiczenie',
+                     'CLOSING': 'Zakończenie'}[self.state]
+            left = int(math.ceil(SESSION_LEN - self.elapsed))
+            hint = '%s  ·  pozostało %d:%02d  ·  SPACJA/spust: chmura   P: pauza' % (
+                stage, left // 60, left % 60)
+            if self.state != 'EXERCISE':
+                hint = hint.split('  ·  SPACJA')[0] + '  ·  P: pauza'
         if message != self.last_message:
             self.text.message(message)
             self.last_message = message
+        if hint != self.last_hint:
+            self.hint.message(hint)
+            self.last_hint = hint
+        f = self.elapsed / SESSION_LEN if self.state != 'READY' else 0.0
+        self.progress.setScale([max(.001, f), 1, 1])
+        self.progress.setPosition([-1.65 + 1.65*f, 1.27, 4.12])
 
-    def update(self, dt):
+    def update(self, dt, real_dt):
+        if self.closing_program:
+            return
         if not self.paused:
             self.scene.update(dt)
-            if self.running:
-                self.elapsed = min(SESSION_SECONDS,self.elapsed+dt)
+            if self.active:
+                self._advance(real_dt)
         self.refresh()
 
 
 rig = HardwareRig()
 scene = SkyScene()
 sound = Soundscape()
-experience = Experience(scene, sound)
+experience = Experience(scene, sound, rig)
 buttons = ControllerButtons(rig.display, [
     ('CONTROLLER_A_BUTTON', experience.start),
     ('CONTROLLER_TRIGGER_BUTTON', experience.release_cloud),
@@ -652,19 +922,40 @@ vizact.onkeydown(viz.KEY_RETURN, experience.start)
 vizact.onkeydown(' ', experience.release_cloud)
 vizact.onkeydown('p', experience.pause)
 vizact.onkeydown('r', experience.reset)
+vizact.onkeydown('t', experience.test_marker)
 vizact.onkeydown('h', experience.toggle_text)
 vizact.onkeydown('m', sound.toggle)
 vizact.onkeydown(viz.KEY_HOME, rig.home)
+vizact.onkeydown(viz.KEY_ESCAPE, experience.request_exit)
+
+_clock = [time.monotonic()]
 
 
 def update():
-    # Ograniczenie dt zapobiega skokom po zatrzymaniu debuggera/okna.
+    now = time.monotonic()
+    real_dt = min(max(now - _clock[0], 0.0), .5)    # zegar sesji: czas rzeczywisty
+    _clock[0] = now
+    ttl_tick()
+    if experience.closing_program:
+        if marker_failed or (ttl_state == 'IDLE' and not ttl_queue):
+            viz.quit()
+        return
+    # Ograniczenie dt animacji zapobiega skokom po zatrzymaniu okna.
     dt = min(max(viz.getFrameElapsed(),0.0),.1)
     rig.update(dt)
     buttons.update()
-    experience.update(dt)
+    experience.update(dt, real_dt)
 
 
+def on_exit():
+    # Wymuszone zamknięcie może skrócić impuls; zawsze spróbuj wyzerować TTL.
+    if not experience.closing_program:
+        experience.abort()
+    marker_shutdown()
+
+
+viz.callback(viz.EXIT_EVENT, on_exit)
 vizact.onupdate(0,update)
-print('Chmury myśli | 0.2 | ' + rig.mode)
-print('ENTER start | SPACJA chmura | P pauza | R reset | H napisy | M dźwięk | HOME widok')
+print('Chmury myśli | 0.3 beta | ' + rig.mode + ' | markery: ' + MARKER_MODE +
+      (' | QUICK_TEST: sesja %d s' % SESSION_LEN if QUICK_TEST else ''))
+print('ENTER/A start | SPACJA/spust chmura | P/B pauza | R reset | T marker testowy | H napisy | M dźwięk | HOME widok | ESC wyjście')

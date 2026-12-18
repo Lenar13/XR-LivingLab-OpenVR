@@ -10,8 +10,8 @@ You sit on a grassy island floating above a sea of clouds, looking into a painte
 - Project title: Clouds of Thought (Chmury myśli)
 - Original project URL: https://github.com/gpVRLABippas/XR-LivingLab-OpenVR/tree/main/experiences/students/lenar13
 - Code license: GPL-3.0
-- Preferred citation: lenar13 (2026). *Clouds of Thought* [VR experience, version 0.2]. XR Living Lab, IP PAS. https://github.com/gpVRLABippas/XR-LivingLab-OpenVR/tree/main/experiences/students/lenar13
-- Original contributions and reused work: based on the example [Leaves on a Stream – alpha 0.1](https://github.com/gpVRLABippas/XR-LivingLab-OpenVR/tree/main/examples/leaves_on_stream) (XR Living Lab IP PAS, GPL-3.0). Reused unchanged: Desktop/VR selection (`start_display`), controller handling (`ControllerButtons`), geometry helpers and the session pattern (start, pause, reset, captions). Original contribution (2026-12-13): painted sky with gradient and "brush strokes", sun with glow, floating island and distant islands, cumulus clouds with hand-computed shading, the thought-cloud mechanic, sky-facing viewpoint, framed caption board, original sounds (wind, chime) and new participant prompts. Participant prompts are in Polish.
+- Preferred citation: lenar13 (2026). *Clouds of Thought* [VR experience, version 0.3 beta]. XR Living Lab, IP PAS. https://github.com/gpVRLABippas/XR-LivingLab-OpenVR/tree/main/experiences/students/lenar13
+- Original contributions and reused work: based on the example [Leaves on a Stream – alpha 0.1](https://github.com/gpVRLABippas/XR-LivingLab-OpenVR/tree/main/examples/leaves_on_stream) and the [template](https://github.com/gpVRLABippas/XR-LivingLab-OpenVR/tree/main/template) (XR Living Lab IP PAS, GPL-3.0). Reused unchanged from the template: Desktop/VR selection (`start_display`) and controller handling (`ControllerButtons`). Reused with minor changes: the BIOPAC marker footer (template) and geometry helpers (example). Original contribution (2026-12-13): painted sky with gradient and "brush strokes", sun with glow, floating island and distant islands, cumulus clouds with hand-computed shading, the thought-cloud mechanic, sky-facing viewpoint, framed caption board, original sounds (wind, chime) and new participant prompts. Original contribution (2026-12-14): three-stage session, demo cloud, progress bar, environmental change in the closing stage, event markers and safe exit. Participant prompts are in Polish.
 
 Authors retain copyright in their own contributions. See the [contribution and authorship rules](https://github.com/gpVRLABippas/XR-LivingLab-OpenVR/blob/main/en/CONTRIBUTING.md).
 
@@ -41,42 +41,83 @@ Thought content is never typed or stored. Prompts do not require calm or a parti
 - **Light.** A low sun with a glow, warm evening tone. *Function:* a calming mood without harsh contrast.
 - **Sound.** Original generated wind loop with gentle gusts and a soft chime when a cloud is released. *Function:* an auditory anchor and gentle feedback without sudden stimuli.
 
+## Scenario: what the participant sees and does
+The participant sits (on a chair; in the scene on a blanket on a grassy island) looking ahead and slightly up. In front stands a gold-framed board with short prompts; above it a pastel sky with clouds drifting in the wind and distant floating islands. The camera never moves on its own.
+
+The only action during the exercise: **when a thought is noticed, press SPACE or the trigger**. A small peach cloud appears in front of the board, gently grows, then drifts up and away until it disappears, with a soft chime. Thought content is never typed or stored.
+
+Mechanism: **noticing → placing the thought outside → watching it pass → returning to the stable background (the sky)**.
+
 ## Procedure and duration
-About 5 minutes (`SESSION_SECONDS = 300`). In version 0.2 the prompts lead through orientation (colours and shapes), introduction of the mechanic, free cloud release, the "sky and clouds" metaphor and closing with grounding. The full, refined sequence with markers will be built in session 3.
+**5 minutes (300 s)** of real time; pause stops the clock. A progress bar and a "time left" counter are shown under the board.
+
+| Stage | Time | What happens |
+|---|---|---|
+| **1. Introduction** | 0:00–0:45 | Welcome and orientation; explanation of "thought → cloud"; at 0:28 the program releases a **demo cloud**; information on pause, reset and exit. Releasing is still disabled. |
+| **2. Exercise** | 0:45–4:00 | The participant releases thought clouds at their own pace (≥ 1.5 s apart). Prompts change every 30–35 s (non-judgemental noticing, own pace, returning thoughts, "you are like the sky", returning attention, no right number of clouds). Brief feedback for 3.5 s after each cloud. |
+| **3. Closing** | 4:00–5:00 | Releasing disabled; last clouds drift away; **background clouds gradually thin out** while the sky stays; reflective question and grounding; the wind fades in the last ~18 s. |
+| **End** | 5:00 | Chime, thank-you, exit (ESC) or new session (R). |
 
 ## Desktop and VR controls
 | Desktop | Quest controller | Action |
 |---|---|---|
-| ENTER | A | Start session |
-| SPACE | Right trigger | Release a thought cloud |
-| P | B | Pause and resume |
-| R | — | Reset session |
+| ENTER | A | Start session (from the welcome screen) |
+| SPACE | Right trigger | Release a thought cloud (exercise stage only) |
+| P | B | Pause and resume (stops clock and animation) |
+| R | — | Abort (ABORT marker) and reset to the initial state |
+| ESC | — | Abort (ABORT marker) and close the program |
+| T | — | Test marker |
 | H | — | Show or hide captions |
 | M | — | Sound on or off |
 | Arrows, HOME | Head tracking | Look around, restore view |
-| ESC | — | Exit |
 
-The camera never moves on its own; the view changes only with the arrow keys or head movement.
+The camera never moves on its own. **Reset (R)** restores the welcome screen, clock 0:00, no thought clouds, full background clouds, full wind volume and the default view.
 
 ## Installation, Vizard version and dependencies
 - WorldViz Vizard 8.3.1 on Windows.
 - Open `main.py` in the Vizard editor, press F5 and choose Desktop or VR (OpenXR).
 - No external libraries. Sounds live in `assets/` and are loaded relative to the script; missing sound files do not stop the program.
+- Markers: `MARKER_MODE = 'OFF'` by default; no BIOPAC hardware needed.
+- Quick test mode: set `QUICK_TEST = True` in `main.py` (2-minute session, all stages scaled). Restore `False` before submission.
 - Sounds can be regenerated with `narzedzia/generuj_dzwieki.py` (plain Python 3).
 
 ## EDA/HRV hypothesis
-Preliminary hypothesis for later sessions: compared with a pre-session rest period, tonic skin conductance (EDA) will decrease and heart rate variability (HRV, e.g. RMSSD) will increase while watching the clouds. Releasing a cloud may be associated with a brief phasic EDA response. START, END, ABORT and RELEASE markers will be added in session 3.
+Preliminary hypothesis: during the exercise stage, compared with a 5-minute seated baseline, tonic skin conductance (SCL) will decrease and RMSSD will increase. Cloud release (marker 20) may be followed by a brief phasic EDA response; lower SCL is expected to persist in the closing stage. Physiological changes do not prove improved wellbeing.
+
+## Markers
+`marker(code, name)` from the template's [BIOPAC footer](https://github.com/gpVRLABippas/XR-LivingLab-OpenVR/blob/main/docs/en/biopac_protocol.md); `MARKER_MODE` = `'OFF'` (default, console only), `'TTL'` or `'NDT'`.
+
+| Code | Name | When |
+|---|---|---|
+| 1 | START | ENTER/A – session start |
+| 2 | END | after 300 s |
+| 3 | TEST | key T |
+| 4 | ABORT | running session interrupted by R, ESC or closing the window |
+| 5 | RESET | key R |
+| 10 | EXERCISE_START | 0:45 |
+| 11 | CLOSING_START | 4:00 |
+| 20 | CLOUD_RELEASE | participant releases a cloud |
+| 21 | DEMO_CLOUD | demo cloud (0:28) |
+| 22 | PAUSE | pause |
+| 23 | RESUME | resume |
 
 ## Tests and hardware
-- Desktop: PASSED (2026-12-13, Windows, Vizard 8 Free 64-bit). Scene, sound, start, cloud release, looking around, pause, reset and exit work. The Free licence stops the program after 5 minutes.
-- VR: NOT TESTED (no headset)
-- BIOPAC: NOT TESTED
+| Test | Result |
+|---|---|
+| Desktop – art scene (v0.2) | PASSED (2026-12-13, Windows, Vizard 8 Free 64-bit) |
+| Desktop – full 0.3 beta session | PASSED in `QUICK_TEST` mode (2-min session; 2026-12-18, Windows, Vizard 8 Free 64-bit): introduction, demo cloud, exercise, cloud release, pause, closing, end screen. Full 300 s NOT TESTED (Free licence stops after 5 min) |
+| Abort (R, ESC) and restart | PASSED (2026-12-18): R returns to the welcome screen, restart works, ESC closes; ABORT logged on forced close (Free licence limit) |
+| Relative paths (sounds in `assets/`) | PASSED (v0.2) |
+| Logic check on a Vizard API stub | PASSED (2026-12-14): stages, demo cloud, SPACE blocked outside the exercise, pause stops the clock, reset to initial state, restart, END at 300 s, ESC → ABORT and quit, marker order |
+| Markers in OFF mode (console) | PASSED (2026-12-18, Vizard Interactive window): incl. DEMO_CLOUD, EXERCISE_START, CLOUD_RELEASE, ABORT |
+| VR | NOT TESTED (no headset) |
+| BIOPAC TTL / NDT | NOT TESTED (no hardware) |
 
 ## Safety and limitations
 - No forced camera motion or abrupt changes; pause (P/B), reset (R) and exit (ESC) are available at any time.
 - The program stores no thought content or participant data.
 - The exercise is not therapy and does not replace professional help; not intended for people in acute crisis.
-- Known limitations of version 0.2: procedural low-poly scene. In VR the participant sits and clouds appear slightly above eye level; caption size in the headset needs checking. Vertex colours need `viz.vertexColor`; without it objects fall back to a single colour. The Vizard Free licence stops after 5 minutes.
+- Known limitations of version 0.3 beta: stage timing and prompts not yet checked with users; the Vizard Free licence stops after 5 minutes, so a full session needs a Lite (or higher) licence – use `QUICK_TEST = True` for testing; TTL/NDT markers not verified in a real recording. Also: procedural low-poly scene. In VR the participant sits and clouds appear slightly above eye level; caption size in the headset needs checking. Vertex colours need `viz.vertexColor`; without it objects fall back to a single colour.
 
 ## Assets and credits
 See [ASSETS_LICENSE.md](ASSETS_LICENSE.md).
@@ -87,5 +128,5 @@ GPL-3.0 for source code, subject to runtime compatibility review. Original sound
 Research prototype, not a clinically validated intervention.
 
 ## Next steps
-- Session 3: full 5-minute sequence (instructions, orientation, exercise, reflection), START/END/ABORT/RELEASE markers, prompt timing, full-session test on a monitor and, if possible, in a headset.
-- Session 4: usability and comfort testing, final documentation and test results.
+- Before session 4: full 300 s test on a Lite licence (shared station) and END marker confirmation; prompt timing tweaks; caption readability in a headset if available.
+- Session 4: shared-station tests (desktop, headset), usability and comfort, optional BIOPAC recording with marker verification; final documentation and Ready for review.
