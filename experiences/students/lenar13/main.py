@@ -20,7 +20,7 @@
 Uruchom F5 w Vizardzie i wybierz Desktop lub VR (OpenXR).
 Sesja ok. 5 min: wprowadzenie (45 s), ćwiczenie (195 s), zakończenie (60 s).
 ENTER: start; SPACJA: chmura; P: pauza; R: przerwij i reset; T: marker testowy;
-H: napisy; M: dźwięk; strzałki: rozglądanie; HOME: przywróć widok;
+H: napisy; M: dźwięk; strzałki: rozglądanie (pełny obrót); HOME: przywróć widok;
 ESC: przerwij (marker ABORT) i wyjdź. Markery: MARKER_MODE = 'OFF' / 'TTL' / 'NDT'.
 Quest 3 (Link/Air Link): A start, spust wypuszcza chmurę, B pauza.
 
@@ -197,8 +197,8 @@ class HardwareRig(object):
                                int(viz.key.isDown(viz.KEY_LEFT)))
         self.pitch += 25 * dt * (int(viz.key.isDown(viz.KEY_DOWN)) -
                                  int(viz.key.isDown(viz.KEY_UP)))
-        self.yaw = max(-100, min(100, self.yaw))
-        self.pitch = max(-70, min(30, self.pitch))
+        self.yaw = (self.yaw + 180.0) % 360.0 - 180.0   # pełny obrót dookoła
+        self.pitch = max(-85, min(35, self.pitch))       # prawie pionowo w niebo
         viz.MainView.setEuler([self.yaw, self.pitch, 0])
 
 
@@ -599,7 +599,7 @@ FEEDBACK = [
     'Chmura odpływa sama.\nNic nie musisz z nią robić.\nWróć do patrzenia na niebo.',
     'Zauważona myśl – i już płynie.\nNiebo zostaje takie samo.\nMożesz dalej obserwować.',
 ]
-MSG_WELCOME = 'Chmury myśli\nUsiądź wygodnie. Sesja trwa około 5 minut.\nNaciśnij ENTER lub A, aby zacząć.'
+MSG_WELCOME = 'Chmury myśli\nUsiądź wygodnie. Sesja trwa około 5 minut.\nNaciśnij ENTER, aby zacząć.'
 MSG_PAUSE = 'Pauza\nMożesz przerwać w dowolnym momencie.\nP lub B – wróć.   R – reset.   ESC – wyjście.'
 MSG_END = 'Dziękuję za udział.\nMożesz zdjąć gogle lub wyjść klawiszem ESC.\nR – nowa sesja.'
 MSG_EXIT = 'Kończenie programu…'
@@ -868,7 +868,7 @@ class Experience(object):
             return
         if self.state == 'READY':
             message = MSG_WELCOME
-            hint = 'ENTER/A: start   P/B: pauza   R: reset   M: dźwięk   H: napisy   ESC: wyjście'
+            hint = 'ENTER: start   P/B: pauza   R: reset   M: dźwięk   H: napisy   ESC: wyjście'
         elif self.state == 'DONE':
             message = MSG_END
             hint = 'R: nowa sesja   ESC: wyjście'

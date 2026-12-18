@@ -69,7 +69,7 @@ Sesja trwa **5 minut (300 s)** liczonych zegarem rzeczywistym. Pauza zatrzymuje 
 | T | — | Marker testowy (sprawdzanie zapisu BIOPAC) |
 | H | — | Pokaż lub ukryj napisy |
 | M | — | Włącz lub wyłącz dźwięk |
-| Strzałki, HOME | Śledzenie głowy | Rozglądanie, przywrócenie widoku |
+| Strzałki, HOME | Śledzenie głowy | Rozglądanie (pełny obrót dookoła, prawie pionowo w górę), HOME – powrót widoku na tablicę |
 
 Kamera nie porusza się sama. Uczestnik zmienia widok wyłącznie strzałkami albo ruchem głowy. Operator może w VR korzystać z klawiatury.
 

@@ -69,7 +69,7 @@ Mechanism: **noticing → placing the thought outside → watching it pass → r
 | T | — | Test marker |
 | H | — | Show or hide captions |
 | M | — | Sound on or off |
-| Arrows, HOME | Head tracking | Look around, restore view |
+| Arrows, HOME | Head tracking | Look around (full 360° turn, nearly straight up), HOME – back to the board |
 
 The camera never moves on its own. **Reset (R)** restores the welcome screen, clock 0:00, no thought clouds, full background clouds, full wind volume and the default view.
 
